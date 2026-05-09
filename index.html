@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>麻雀牌カウンター Pro【完全テンパイ解析版】</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <link rel="manifest" href="manifest.json">
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('sw.js')
+            .then(reg => console.log('ServiceWorker registered successfully.', reg))
+            .catch(err => console.error('ServiceWorker registration failed.', err));
+        });
+      }
+    </script>
+
+    <style>
+        :root { 
+            --bg: #12161d; --card: #2d3748; 
+            --man-bg: #ffd6d6; --man-border: #e53e3e; --man-text: #822727;
+            --pin-bg: #bee3f8; --pin-border: #3182ce; --pin-text: #2a4365;
+            --sou-bg: #c6f6d5; --sou-border: #38a169; --sou-text: #22543d;
+            --honors-bg: #edf2f7; --honors-border: #718096;
+            --ryan-dead: #ff9f43;
+            --gukei-fixed: #a29bfe;
+        }
+        body { font-family: "Helvetica Neue", Arial, sans-serif; background: var(--bg); color: #f7fafc; margin: 0; padding: 20px; font-size: 14px; overflow-x: hidden; }
+        .layout { display: grid; grid-template-columns: 1fr 340px; gap: 20px; max-width: 1400px; margin: auto; }
+        
+        .panel { background: var(--card); padding: 15px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.5); margin-bottom: 15px; }
+        .header-controls { grid-column: span 2; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+
+        .my-hand-panel { grid-column: span 2; background: var(--card); padding: 15px; border-radius: 10px; border-left: 6px solid #3182ce; margin-bottom: 15px; }
+        .hand-display { display: flex; flex-wrap: wrap; gap: 8px; min-height: 75px; background: rgba(0,0,0,0.3); padding: 15px; border-radius: 8px; align-items: center; }
+        .hand-tile-obj { width: 42px; padding: 8px 0; border-radius: 4px; border-bottom: 4px solid; display: flex; align-items: center; justify-content: center; font-size: 2rem; position: relative; }
+
+        .turn-display { display: none; grid-template-columns: repeat(4, 1fr); gap: 10px; width: 100%; }
+        .turn-box { padding: 12px; text-align: center; background: #1a202c; border-radius: 8px; opacity: 0.4; font-weight: bold; border: 2px solid transparent; transition: 0.2s; }
+        .turn-box.active { opacity: 1; border-color: #63b3ed; background: #2c5282; box-shadow: 0 0 15px rgba(99, 179, 237, 0.4); }
+        .turn-box.tenpai { border-color: #e53e3e !important; background: #5c1d1d !important; opacity: 1 !important; box-shadow: 0 0 15px rgba(229, 62, 62, 0.6) !important; color: #fff !important; }
+
+        .tile-ui { background: #fff; border-radius: 6px; border-bottom: 5px solid #cbd5e0; text-align: center; display: inline-block; user-select: none; font-weight: bold; position: relative; }
+        .tile-ui.man { background-color: var(--man-bg); border-color: var(--man-border); color: var(--man-text); }
+        .tile-ui.pin { background-color: var(--pin-bg); border-color: var(--pin-border); color: var(--pin-text); }
+        .tile-ui.sou { background-color: var(--sou-bg); border-color: var(--sou-border); color: var(--sou-text); }
+        .tile-ui.honors { background-color: var(--honors-bg); border-color: var(--honors-border); color: #2d3748; }
+
+        .is-ryan::before { content: ''; position: absolute; top: -6px; left: -6px; right: -6px; bottom: -11px; border-radius: 10px; border: 4px solid var(--ryan-dead); z-index: 1; pointer-events: none; }
+        .is-gukei::after { content: ''; position: absolute; top: -6px; left: -6px; right: -6px; bottom: -11px; border-radius: 10px; border: 4px dashed var(--gukei-fixed); z-index: 2; pointer-events: none; }
+
+        .tile-grid { display: grid; grid-template-columns: repeat(9, 1fr); gap: 15px; margin-bottom: 20px; }
+        .tile-clickable { width: 100%; cursor: pointer; padding: 10px 0; transition: transform 0.1s; }
+        .tile-clickable:active { transform: translateY(3px); }
+        .tile-clickable.disabled { opacity: 0.15; filter: grayscale(1); pointer-events: none; }
+        
+        .tile-icon { font-size: 2.8rem; line-height: 1.1; pointer-events: none; }
+        .count-badge { font-weight: 900; font-size: 1.2rem; pointer-events: none; }
+        .danger-score { position: absolute; top: -10px; right: -10px; width: 28px; height: 28px; border-radius: 50%; font-size: 0.85rem; line-height: 28px; color: white; font-weight: bold; border: 2px solid white; z-index: 10; box-shadow: 0 2px 4px rgba(0,0,0,0.5); pointer-events: none; }
+
+        .summary-container { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .summary-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+        .visual-tile { width: 45px; padding: 5px 0; font-size: 1.8rem; }
+        .visual-tile-sm { width: 22px; height: 32px; background: #eee; color: #333; text-align: center; border-radius: 3px; border-bottom: 3px solid #ccc; line-height: 32px; font-size: 1.2rem; }
+
+        #naki-overlay { display: none; position: fixed; bottom: 20px; right: 20px; width: 320px; background: #2d3748; border: 3px solid #ed8936; border-radius: 15px; padding: 15px; box-shadow: 0 10px 40px rgba(0,0,0,0.8); z-index: 9999; }
+        .btn { padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .btn-primary { background: #3182ce; color: white; }
+        .btn-naki { background: #ed8936; color: white; }
+        .btn-danger { background: #e53e3e; color: white; }
+        .modal-center { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: flex; justify-content: center; align-items: center; z-index: 10000; }
+
+        @media (max-width: 768px) {
+            .layout { grid-template-columns: 1fr; gap: 10px; padding: 10px; }
+            .header-controls { grid-column: span 1; }
+            .my-hand-panel { grid-column: span 1; }
+            .summary-container { grid-column: span 1; grid-template-columns: 1fr; }
+            #hand-anchor-top { grid-column: span 1; }
+            .tile-grid { gap: 6px; }
+            .tile-icon { font-size: 2rem; }
+            .count-badge { font-size: 0.9rem; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="start-overlay" class="modal-center">
+    <div class="panel" style="width:340px; text-align:center;">
+        <h2 style="color:#63b3ed;">🀄 対局開始</h2>
+        <p>あなたの座順を選んでください</p>
+        <div style="display:flex; gap:10px; justify-content:center; margin-top:20px;">
+            <button class="btn btn-primary" onclick="setMySeat(0)">東</button>
+            <button class="btn btn-primary" onclick="setMySeat(1)">南</button>
+            <button class="btn btn-primary" onclick="setMySeat(2)">西</button>
+            <button class="btn btn-primary" onclick="setMySeat(3)">北</button>
+        </div>
+    </div>
+</div>
+
+<div id="naki-overlay">
+    <h4 id="naki-title" style="color:#ed8936; margin:0 0 10px 0;">📯 鳴き設定</h4>
+    <div id="naki-step-player" style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+        <button class="btn btn-primary" onclick="selectNakiPlayer(0)">東</button>
+        <button class="btn btn-primary" onclick="selectNakiPlayer(1)">南</button>
+        <button class="btn btn-primary" onclick="selectNakiPlayer(2)">西</button>
+        <button class="btn btn-primary" onclick="selectNakiPlayer(3)">北</button>
+    </div>
+    <div id="naki-step-tiles" style="display:none;">
+        <p id="naki-instruction" style="font-size:0.85rem; margin-bottom:10px;"></p>
+        <div id="naki-preview" style="display:flex; gap:8px; min-height:60px; background:rgba(0,0,0,0.3); padding:10px; border-radius:8px; margin-bottom:15px;"></div>
+        <button class="btn btn-naki" style="width:100%;" onclick="finishNaki()">鳴き確定</button>
+    </div>
+    <button class="btn" style="width:100%; margin-top:10px; background:#4a5568; color:white;" onclick="cancelNaki()">キャンセル</button>
+</div>
+
+<div class="layout">
+    <div class="header-controls">
+        <div style="display:flex; align-items:center; gap:15px;">
+            <span id="mode-text" style="font-weight:bold; color:#63b3ed; font-size:1.2rem;">1. 配牌入力モード</span>
+            <button class="btn btn-primary" id="mode-btn" onclick="switchMode()">捨て牌モード開始</button>
+        </div>
+        <div style="display:flex; gap:10px;">
+            <button class="btn" style="background:#718096; color:white;" onclick="undo()">戻る</button>
+            <button class="btn btn-danger" onclick="location.reload()">全リセット</button>
+        </div>
+    </div>
+
+    <div class="summary-container">
+        <div class="panel" style="border-top: 6px solid var(--ryan-dead);">
+            <h3 style="margin:0; font-size:1rem;">↔️ 両面待ち 否定箇所</h3>
+            <div id="ryanmen-summary" class="summary-list"></div>
+        </div>
+        <div class="panel" style="border-top: 6px solid var(--gukei-fixed);">
+            <h3 style="margin:0; font-size:1rem;">内 愚形待ち 確定箇所</h3>
+            <div id="gukei-summary" class="summary-list"></div>
+        </div>
+    </div>
+
+    <div id="hand-anchor-top" style="grid-column: span 2;">
+        <div id="my-hand-panel" class="my-hand-panel panel" style="display:none;">
+            <h3 style="margin:0 0 10px 0; font-size:1.1rem; color:#63b3ed;">👤 <span id="my-seat-label">自分</span>の手牌 (<span id="hand-count">0</span>枚)</h3>
+            <div id="hand-display" class="hand-display"></div>
+        </div>
+    </div>
+
+    <div class="main-panel panel">
+        <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 20px;">
+            <div id="turn-display" class="turn-display" style="flex-grow: 1;">
+                <div class="turn-box" id="turn-0">東</div>
+                <div class="turn-box" id="turn-1">南</div>
+                <div class="turn-box" id="turn-2">西</div>
+                <div class="turn-box" id="turn-3">北</div>
+            </div>
+            <button class="btn" id="tenpai-btn" style="display: none; background: #e53e3e; color: white; border-bottom: 5px solid #b7791f; height: 44px; font-weight: bold; white-space: nowrap;" onclick="toggleTenpai()">⚡ テンパイ宣言</button>
+        </div>
+        <div id="grids"></div>
+        <div id="hand-anchor-bottom"></div>
+    </div>
+
+    <div class="side-panel panel">
+        <h3 style="margin:0 0 15px 0; border-bottom: 2px solid #4a5568; padding-bottom:10px;">📋 捨て牌・鳴き履歴</h3>
+        <div id="river-log" style="font-size:1.1rem; line-height:2;">
+            <div>東: <span id="river-0"></span></div>
+            <div>南: <span id="river-1"></span></div>
+            <div>西: <span id="river-2"></span></div>
+            <div>北: <span id="river-3"></span></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const tileIcons = { 
+        man:['🀇','🀈','🀉','🀊','🀋','🀌','🀍','🀎','🀏'], 
+        pin:['🀙','🀚','🀛','🀜','🀝','🀞','🀟','🀠','🀡'], 
+        sou:['🀐','🀑','🀒','🀓','🀔','🀕','🀖','🀗','🀘'], 
+        honors:['🀀','🀁','🀂','🀃','🀆','🀅','🀄'] 
+    };
+    const honorNames = ['東','南','西','北','白','發','中'];
+    let state = { 
+        mySeat: 0, 
+        mode: 'haipai', 
+        turn: 0, 
+        counts: {}, 
+        history: [], 
+        myHand: [], 
+        rivers: [[],[],[],[]], 
+        nakiBuffer: [], 
+        isNakiMode: false, 
+        nakiPlayer: null,
+        tenpai: [false, false, false, false],
+        tenpaiAt: [null, null, null, null]
+    };
+
+    function init() {
+        const container = document.getElementById('grids');
+        container.innerHTML = '';
+        ['man','pin','sou','honors'].forEach(suit => {
+            const grid = document.createElement('div'); grid.className = 'tile-grid';
+            tileIcons[suit].forEach((icon, i) => {
+                const id = suit === 'honors' ? honorNames[i] : (i+1)+suit[0];
+                state.counts[id] = 4;
+                const div = document.createElement('div');
+                div.className = `tile-ui tile-clickable ${suit}`; div.id = `tile-${id}`;
+                div.onclick = () => handleTileClick(id);
+                div.innerHTML = `<span class="danger-score" id="danger-${id}" style="display:none"></span><div class="tile-icon">${icon}</div><div class="count-badge" id="count-${id}">4</div>`;
+                grid.appendChild(div);
+            });
+            
+            if (suit === 'honors') {
+                const nakiBtn = document.createElement('button');
+                nakiBtn.className = 'btn btn-naki';
+                nakiBtn.id = 'naki-btn';
+                nakiBtn.style.gridColumn = '8 / span 2'; 
+                nakiBtn.style.display = 'none'; 
+                nakiBtn.style.height = '100%';
+                nakiBtn.style.fontSize = '1.3rem';
+                nakiBtn.style.borderBottom = '5px solid #c05621';
+                nakiBtn.style.alignItems = 'center';
+                nakiBtn.style.justifyContent = 'center';
+                nakiBtn.innerText = '鳴き！';
+                nakiBtn.onclick = startNaki;
+                grid.appendChild(nakiBtn);
+            }
+            container.appendChild(grid);
+        });
+        updateUI();
+    }
+
+    function setMySeat(idx) {
+        state.mySeat = idx;
+        document.getElementById('my-seat-label').innerText = ['東','南','西','北'][idx];
+        document.getElementById('start-overlay').style.display = 'none';
+    }
+
+    function handleTileClick(id) {
+        if (state.isNakiMode) {
+            if (state.nakiPlayer === null) return;
+            if (state.nakiBuffer.length < 2) {
+                if (state.nakiPlayer === state.mySeat) {
+                    const hIdx = state.myHand.indexOf(id);
+                    if (hIdx !== -1) { state.myHand.splice(hIdx, 1); state.nakiBuffer.push({id: id, fromHand: true}); }
+                    else return; 
+                } else {
+                    if (state.counts[id] <= 0) return;
+                    state.counts[id]--; state.nakiBuffer.push({id: id, fromHand: false});
+                }
+                updateNakiPreview(); updateUI();
+            }
+            return;
+        }
+
+        if (state.mode === 'haipai') {
+            if (state.counts[id] <= 0) return;
+            state.counts[id]--;
+            state.myHand.push(id);
+            document.getElementById('my-hand-panel').style.display = 'block';
+            state.history.push({mode:'haipai', tile:id});
+            updateUI();
+            return;
+        }
+
+        if (state.turn === state.mySeat) {
+            if (state.myHand.length % 3 === 1) {
+                if (state.counts[id] <= 0) return;
+                state.counts[id]--;
+                state.myHand.push(id);
+                state.history.push({mode:'draw', tile:id});
+            } else {
+                const hIdx = state.myHand.indexOf(id);
+                if (hIdx === -1) return; 
+                state.myHand.splice(hIdx, 1);
+                state.rivers[state.turn].push(id);
+                state.history.push({mode:'discard_mine', tile:id, turn:state.turn});
+                state.turn = (state.turn + 1) % 4;
+            }
+        } else {
+            if (state.counts[id] <= 0) return;
+            state.counts[id]--;
+            state.rivers[state.turn].push(id);
+            state.history.push({mode:'discard', tile:id, turn:state.turn});
+            state.turn = (state.turn + 1) % 4;
+        }
+        updateUI();
+    }
+
+    function startNaki() {
+        state.isNakiMode = true; state.nakiPlayer = null; state.nakiBuffer = [];
+        document.getElementById('naki-overlay').style.display = 'block';
+        document.getElementById('naki-step-player').style.display = 'grid';
+        document.getElementById('naki-step-tiles').style.display = 'none';
+    }
+
+    function selectNakiPlayer(idx) {
+        state.nakiPlayer = idx;
+        document.getElementById('naki-step-player').style.display = 'none';
+        document.getElementById('naki-step-tiles').style.display = 'block';
+        document.getElementById('naki-instruction').innerText = (idx === state.mySeat) ? "手牌から2枚選んでください" : "場から消える2枚を選んでください";
+        updateNakiPreview();
+    }
+
+    function updateNakiPreview() {
+        const preview = document.getElementById('naki-preview');
+        preview.innerHTML = state.nakiBuffer.map(item => {
+            const suit = getSuitClass(item.id);
+            return `<div class="tile-ui visual-tile ${suit}" style="width:35px;font-size:1.5rem;padding:2px;">${getIcon(item.id)}</div>`;
+        }).join('') + (state.nakiBuffer.length < 2 ? `<span style="font-size:0.8rem; line-height:45px; margin-left:10px;">残り${2-state.nakiBuffer.length}枚</span>` : '');
+    }
+
+    function finishNaki() {
+        if (state.nakiBuffer.length < 2) return;
+        state.rivers[state.nakiPlayer].push(...state.nakiBuffer.map(i => i.id));
+        state.history.push({mode:'naki', data:[...state.nakiBuffer], turn:state.nakiPlayer});
+        state.turn = state.nakiPlayer;
+        state.isNakiMode = false; document.getElementById('naki-overlay').style.display = 'none';
+        updateUI();
+    }
+
+    function cancelNaki() {
+        state.nakiBuffer.forEach(i => { if(i.fromHand) state.myHand.push(i.id); else state.counts[i.id]++; });
+        state.isNakiMode = false; document.getElementById('naki-overlay').style.display = 'none';
+        updateUI();
+    }
+
+    function switchMode() {
+        state.mode = 'discard';
+        document.getElementById('mode-text').innerText = '2. 捨て牌モード';
+        document.getElementById('mode-btn').style.display = 'none';
+        document.getElementById('naki-btn').style.display = 'flex';
+        document.getElementById('turn-display').style.display = 'grid';
+        document.getElementById('tenpai-btn').style.display = 'block';
+        document.getElementById('hand-anchor-bottom').appendChild(document.getElementById('my-hand-panel'));
+        updateUI();
+    }
+
+    function toggleTenpai() {
+        if (state.mode !== 'discard') return;
+        const p = state.turn;
+        const prevVal = state.tenpai[p];
+        const prevAt = state.tenpaiAt[p];
+        
+        state.tenpai[p] = !prevVal;
+        state.tenpaiAt[p] = state.tenpai[p] ? state.history.length : null;
+        
+        state.history.push({
+            mode: 'tenpai', 
+            player: p, 
+            val: state.tenpai[p], 
+            prevVal: prevVal, 
+            prevAt: prevAt
+        });
+        updateUI();
+    }
+
+    function undo() {
+        if (state.history.length === 0) return;
+        const last = state.history.pop();
+        if (last.mode === 'haipai') { 
+            state.counts[last.tile]++; state.myHand.splice(state.myHand.lastIndexOf(last.tile), 1); 
+        } else if (last.mode === 'draw') {
+            state.counts[last.tile]++; state.myHand.splice(state.myHand.lastIndexOf(last.tile), 1);
+        } else if (last.mode === 'discard_mine') {
+            state.myHand.push(last.tile); state.rivers[last.turn].pop(); state.turn = last.turn;
+        } else if (last.mode === 'discard') { 
+            state.counts[last.tile]++; state.rivers[last.turn].pop(); state.turn = last.turn; 
+        } else if (last.mode === 'naki') {
+            last.data.forEach(item => { if(item.fromHand) state.myHand.push(item.id); else state.counts[item.id]++; });
+            last.data.forEach(() => state.rivers[last.turn].pop());
+            state.turn = last.turn;
+        } else if (last.mode === 'tenpai') {
+            state.tenpai[last.player] = last.prevVal;
+            state.tenpaiAt[last.player] = last.prevAt;
+        }
+        updateUI();
+    }
+
+    function updateUI() {
+        document.querySelectorAll('.tile-ui').forEach(el => el.classList.remove('is-ryan', 'is-gukei', 'disabled'));
+        const isMyDiscardPhase = (state.mode === 'discard' && state.turn === state.mySeat && state.myHand.length % 3 !== 1);
+
+        for (let id in state.counts) {
+            document.getElementById(`count-${id}`).innerText = state.counts[id];
+            const tileEl = document.getElementById(`tile-${id}`);
+            if (tileEl) {
+                if (isMyDiscardPhase) {
+                    if (!state.myHand.includes(id)) tileEl.classList.add('disabled');
+                } else {
+                    if (state.counts[id] === 0 && !state.myHand.includes(id)) tileEl.classList.add('disabled');
+                }
+            }
+        }
+
+        const handDiv = document.getElementById('hand-display');
+        handDiv.innerHTML = '';
+        state.myHand.sort(sortTiles).forEach(id => {
+            const suit = getSuitClass(id);
+            handDiv.innerHTML += `<div class="tile-ui hand-tile-obj ${suit}">${getIcon(id)}</div>`;
+        });
+        document.getElementById('hand-count').innerText = state.myHand.length;
+
+        const names = ['東','南','西','北'];
+        for (let i = 0; i < 4; i++) {
+            const tb = document.getElementById(`turn-${i}`);
+            if (tb) {
+                tb.classList.toggle('active', state.turn === i && state.mode === 'discard');
+                tb.classList.toggle('tenpai', state.tenpai[i]);
+                
+                let text = names[i];
+                if (state.mode === 'discard' && state.turn === i && i === state.mySeat) {
+                    text += (state.myHand.length % 3 === 1 ? ' (ツモ)' : ' (打牌)');
+                }
+                if (state.tenpai[i]) {
+                    text += ' 🔥';
+                }
+                tb.innerText = text;
+            }
+            document.getElementById(`river-${i}`).innerText = state.rivers[i].map(getIcon).join('');
+        }
+
+        const tenpaiBtn = document.getElementById('tenpai-btn');
+        if (tenpaiBtn) {
+            const isCurTenpai = state.tenpai[state.turn];
+            tenpaiBtn.innerText = isCurTenpai ? '🔇 テンパイ解除' : '⚡ テンパイ宣言';
+            tenpaiBtn.style.background = isCurTenpai ? '#4a5568' : '#e53e3e';
+            tenpaiBtn.style.borderColor = isCurTenpai ? '#2d3748' : '#b7791f';
+        }
+
+        analyzeMachi();
+        calculateAI();
+    }
+
+    function analyzeMachi() {
+        const rSum = document.getElementById('ryanmen-summary');
+        const gSum = document.getElementById('gukei-summary');
+        rSum.innerHTML = ''; gSum.innerHTML = '';
+        
+        ['m','p','s'].forEach(suit => {
+            const sName = {m:'man', p:'pin', s:'sou'}[suit];
+            for (let i = 1; i <= 8; i++) {
+                const p1 = i+suit, p2 = (i+1)+suit;
+                if (state.counts[p1] === 0 || state.counts[p2] === 0) {
+                    const isPen = (i === 1 || i === 8);
+                    if (i-1 >= 1) markMachi((i-1)+suit, isPen, sName, isPen ? gSum : rSum);
+                    if (i+2 <= 9) markMachi((i+2)+suit, isPen, sName, isPen ? gSum : rSum);
+                }
+            }
+            for (let i = 1; i <= 7; i++) {
+                const p1 = i+suit, p3 = (i+2)+suit;
+                if (state.counts[p1] === 0 || state.counts[p3] === 0) {
+                    markMachi((i+1)+suit, true, sName, gSum);
+                }
+            }
+        });
+    }
+
+    function markMachi(id, isGukei, sName, targetEl) {
+        const cls = isGukei ? 'is-gukei' : 'is-ryan';
+        const tileEl = document.getElementById(`tile-${id}`);
+        if (tileEl) tileEl.classList.add(cls);
+        
+        if (!targetEl.querySelector(`[data-id="${id}"]`)) {
+            targetEl.innerHTML += `<div class="tile-ui visual-tile ${sName} ${cls}" data-id="${id}">${getIcon(id)}</div>`;
+        }
+    }
+
+    function isGenbutsu(tileId, playerIdx) {
+        if (state.rivers[playerIdx].includes(tileId)) return true;
+        const tAt = state.tenpaiAt[playerIdx];
+        if (tAt !== null) {
+            for (let i = tAt; i < state.history.length; i++) {
+                const h = state.history[i];
+                if ((h.mode === 'discard' || h.mode === 'discard_mine') && h.tile === tileId) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    function calculateAI() {
+        if (state.mode !== 'discard') {
+            document.querySelectorAll('.danger-score').forEach(el => el.style.display = 'none');
+            return;
+        }
+
+        const enemyRivers = state.rivers.filter((_, idx) => idx !== state.mySeat).flat();
+        const tenpaiEnemies = [];
+        for (let i = 0; i < 4; i++) {
+            if (i !== state.mySeat && state.tenpai[i]) {
+                tenpaiEnemies.push(i);
+            }
+        }
+
+        Object.keys(state.counts).forEach(id => {
+            let score = 0;
+            const remain = state.counts[id];
+            let isAllGenbutsu = false;
+
+            if (remain === 0 || !id[1]) {
+                if (tenpaiEnemies.length > 0 && remain > 0) {
+                    let genbutsuCount = 0;
+                    tenpaiEnemies.forEach(enemyIdx => {
+                        if (isGenbutsu(id, enemyIdx)) genbutsuCount++;
+                    });
+                    if (genbutsuCount === tenpaiEnemies.length) {
+                        isAllGenbutsu = true;
+                    }
+                }
+                setDangerUI(id, 0, isAllGenbutsu);
+                return;
+            }
+
+            if (tenpaiEnemies.length > 0) {
+                let maxEnemyDanger = 0;
+                let genbutsuCount = 0;
+                
+                tenpaiEnemies.forEach(enemyIdx => {
+                    if (isGenbutsu(id, enemyIdx)) {
+                        genbutsuCount++;
+                        return; 
+                    }
+                    const enemyDanger = getSujiDanger(id, remain, enemyIdx);
+                    if (enemyDanger > maxEnemyDanger) {
+                        maxEnemyDanger = enemyDanger;
+                    }
+                });
+                
+                score = maxEnemyDanger;
+                if (genbutsuCount === tenpaiEnemies.length) {
+                    isAllGenbutsu = true;
+                }
+            } else {
+                score = getSujiDanger(id, remain, null);
+            }
+
+            const finalScore = Math.max(0, Math.min(99, score));
+            setDangerUI(id, finalScore, isAllGenbutsu);
+        });
+    }
+
+    function getSujiDanger(id, remain, targetPlayer) {
+        const num = parseInt(id[0]);
+        const suit = id[1];
+        let patterns = [];
+
+        if (num === 1) {
+            patterns.push({ suji: 4, t1: 2, t2: 3, weight: 35 });
+        } else if (num === 2) {
+            patterns.push({ suji: 5, t1: 3, t2: 4, weight: 40 });
+        } else if (num === 3) {
+            patterns.push({ suji: 6, t1: 4, t2: 5, weight: 45 });
+        } else if (num === 4) {
+            patterns.push({ suji: 1, t1: 2, t2: 3, weight: 40 });
+            patterns.push({ suji: 7, t1: 5, t2: 6, weight: 40 });
+        } else if (num === 5) {
+            patterns.push({ suji: 2, t1: 3, t2: 4, weight: 45 });
+            patterns.push({ suji: 8, t1: 6, t2: 7, weight: 45 });
+        } else if (num === 6) {
+            patterns.push({ suji: 3, t1: 4, t2: 5, weight: 40 });
+            patterns.push({ suji: 9, t1: 7, t2: 8, weight: 40 });
+        } else if (num === 7) {
+            patterns.push({ suji: 4, t1: 5, t2: 6, weight: 45 });
+        } else if (num === 8) {
+            patterns.push({ suji: 5, t1: 6, t2: 7, weight: 40 });
+        } else if (num === 9) {
+            patterns.push({ suji: 6, t1: 7, t2: 8, weight: 35 });
+        }
+
+        let totalWeight = 0;
+        let activeCount = 0;
+        const enemyRivers = state.rivers.filter((_, idx) => idx !== state.mySeat).flat();
+
+        patterns.forEach(p => {
+            const sujiId = p.suji + suit;
+            const t1Id = p.t1 + suit;
+            const t2Id = p.t2 + suit;
+
+            let isSujiPassed = false;
+            if (targetPlayer !== null) {
+                isSujiPassed = isGenbutsu(sujiId, targetPlayer);
+            } else {
+                isSujiPassed = enemyRivers.includes(sujiId);
+            }
+
+            const isT1Zero = state.counts[t1Id] === 0;
+            const isT2Zero = state.counts[t2Id] === 0;
+
+            if (!isSujiPassed && !isT1Zero && !isT2Zero) {
+                totalWeight += p.weight;
+                activeCount++;
+            }
+        });
+
+        if (activeCount > 0) {
+            let ratio = 1.0;
+            if (remain === 3) ratio = 0.8;
+            else if (remain === 2) ratio = 0.55;
+            else if (remain === 1) ratio = 0.25;
+
+            return Math.round(totalWeight * ratio);
+        }
+        return 0;
+    }
+
+    function setDangerUI(id, score, isAllGenbutsu) {
+        const el = document.getElementById(`danger-${id}`);
+        if (el) {
+            el.style.display = 'block';
+            
+            if (isAllGenbutsu) {
+                el.innerText = '現';
+                el.style.background = '#0984e3';
+                el.style.borderColor = '#74b9ff';
+            } else {
+                el.innerText = score;
+                el.style.borderColor = 'white';
+                if (score === 0) {
+                    el.style.background = '#718096';
+                } else if (score > 65) {
+                    el.style.background = '#ff4757';
+                } else if (score > 35) {
+                    el.style.background = '#ffa502';
+                } else {
+                    el.style.background = '#2ed573';
+                }
+            }
+        }
+    }
+
+    function getSuitClass(id) {
+        if (!id[1]) return 'honors';
+        return {m:'man', p:'pin', s:'sou'}[id[1]];
+    }
+
+    function getIcon(id) {
+        const s = id[1];
+        if (!s) return tileIcons.honors[honorNames.indexOf(id)];
+        return tileIcons[{m:'man', p:'pin', s:'sou'}[s]][parseInt(id[0])-1];
+    }
+
+    function sortTiles(a, b) {
+        const order = {m:0, p:1, s:2, h:3};
+        const getS = x => x[1] || 'h';
+        const getV = x => parseInt(x[0]) || (honorNames.indexOf(x)+10);
+        return order[getS(a)] !== order[getS(b)] ? order[getS(a)] - order[getS(b)] : getV(a) - getV(b);
+    }
+
+    init();
+</script>
+</body>
+</html>

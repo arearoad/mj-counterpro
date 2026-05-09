@@ -1,0 +1,21 @@
+{
+  "short_name": "牌カウンター",
+  "name": "麻雀牌カウンター Pro",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ],
+  "start_url": "index.html",
+  "background_color": "#12161d",
+  "theme_color": "#2d3748",
+  "display": "standalone",
+  "orientation": "portrait"
+}
