@@ -17,5 +17,5 @@
   "background_color": "#12161d",
   "theme_color": "#2d3748",
   "display": "standalone",
-  "orientation": "portrait"
+  "orientation": "landscape"
 }
