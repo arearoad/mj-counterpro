@@ -25,6 +25,7 @@
             --honors-bg: #edf2f7; --honors-border: #718096;
             --ryan-dead: #ff9f43;
             --gukei-fixed: #a29bfe;
+            --active-blue: #63b3ed;
         }
         body { font-family: "Helvetica Neue", Arial, sans-serif; background: var(--bg); color: #f7fafc; margin: 0; padding: 20px; font-size: 14px; overflow-x: hidden; }
         .layout { display: grid; grid-template-columns: 1fr 340px; gap: 20px; max-width: 1400px; margin: auto; }
@@ -37,9 +38,43 @@
         .hand-tile-obj { width: 42px; padding: 8px 0; border-radius: 4px; border-bottom: 4px solid; display: flex; align-items: center; justify-content: center; font-size: 2rem; position: relative; }
 
         .turn-display { display: none; grid-template-columns: repeat(4, 1fr); gap: 10px; width: 100%; }
-        .turn-box { padding: 12px; text-align: center; background: #1a202c; border-radius: 8px; opacity: 0.4; font-weight: bold; border: 2px solid transparent; transition: 0.2s; }
-        .turn-box.active { opacity: 1; border-color: #63b3ed; background: #2c5282; box-shadow: 0 0 15px rgba(99, 179, 237, 0.4); }
-        .turn-box.tenpai { border-color: #e53e3e !important; background: #5c1d1d !important; opacity: 1 !important; box-shadow: 0 0 15px rgba(229, 62, 62, 0.6) !important; color: #fff !important; }
+        .turn-box { padding: 12px; text-align: center; background: #1a202c; border-radius: 8px; opacity: 0.4; font-weight: bold; border: 3px solid transparent; transition: 0.2s; }
+        
+        /* 通常の手番状態 */
+        .turn-box.active { 
+            opacity: 1; 
+            border-color: var(--active-blue); 
+            background: #2c5282; 
+            box-shadow: 0 0 15px rgba(99, 179, 237, 0.4);
+            animation: active-pulse 1.5s infinite alternate;
+        }
+        
+        /* テンパイ状態 */
+        .turn-box.tenpai { 
+            background: #5c1d1d; 
+            opacity: 1; 
+            box-shadow: 0 0 15px rgba(229, 62, 62, 0.6); 
+            color: #fff;
+            border-color: #e53e3e;
+        }
+
+        /* テンパイかつ自分の手番（最優先） */
+        .turn-box.active.tenpai {
+            border-color: var(--active-blue) !important;
+            border-width: 4px;
+            box-shadow: 0 0 20px rgba(99, 179, 237, 0.8), 0 0 10px rgba(229, 62, 62, 0.6);
+            animation: active-pulse-tenpai 1s infinite alternate;
+        }
+
+        @keyframes active-pulse {
+            from { border-color: var(--active-blue); box-shadow: 0 0 10px rgba(99, 179, 237, 0.4); }
+            to { border-color: #fff; box-shadow: 0 0 20px rgba(99, 179, 237, 0.7); }
+        }
+
+        @keyframes active-pulse-tenpai {
+            from { border-color: var(--active-blue); }
+            to { border-color: #fff; transform: scale(1.02); }
+        }
 
         .tile-ui { background: #fff; border-radius: 6px; border-bottom: 5px solid #cbd5e0; text-align: center; display: inline-block; user-select: none; font-weight: bold; position: relative; }
         .tile-ui.man { background-color: var(--man-bg); border-color: var(--man-border); color: var(--man-text); }
@@ -64,6 +99,8 @@
         .visual-tile { width: 45px; padding: 5px 0; font-size: 1.8rem; }
         .visual-tile-sm { width: 22px; height: 32px; background: #eee; color: #333; text-align: center; border-radius: 3px; border-bottom: 3px solid #ccc; line-height: 32px; font-size: 1.2rem; }
 
+        .river-tile { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 42px; border-radius: 4px; border-bottom: 3px solid; margin-right: 3px; margin-bottom: 4px; vertical-align: middle; }
+
         #naki-overlay { display: none; position: fixed; bottom: 20px; right: 20px; width: 320px; background: #2d3748; border: 3px solid #ed8936; border-radius: 15px; padding: 15px; box-shadow: 0 10px 40px rgba(0,0,0,0.8); z-index: 9999; }
         .btn { padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
         .btn-primary { background: #3182ce; color: white; }
@@ -80,7 +117,28 @@
             .tile-grid { gap: 6px; }
             .tile-icon { font-size: 2rem; }
             .count-badge { font-size: 0.9rem; }
+            .river-tile { width: 28px; height: 38px; font-size: 1.6rem; }
         }
+
+        /* 鳴き用の追加スタイル */
+        .rotated-wrapper {
+            display: inline-block;
+            width: 42px; 
+            height: 32px;
+            margin: 0 4px;
+            vertical-align: middle;
+        }
+        .rotated-tile {
+            transform: rotate(-90deg) translateX(-5px);
+            transform-origin: center;
+        }
+        .called-tile {
+            opacity: 0.25 !important;
+            filter: grayscale(0.5);
+            pointer-events: none;
+        }
+
+
     </style>
 </head>
 <body>
@@ -160,11 +218,11 @@
 
     <div class="side-panel panel">
         <h3 style="margin:0 0 15px 0; border-bottom: 2px solid #4a5568; padding-bottom:10px;">📋 捨て牌・鳴き履歴</h3>
-        <div id="river-log" style="font-size:1.1rem; line-height:2;">
-            <div>東: <span id="river-0"></span></div>
-            <div>南: <span id="river-1"></span></div>
-            <div>西: <span id="river-2"></span></div>
-            <div>北: <span id="river-3"></span></div>
+        <div id="river-log" style="line-height:1.4;">
+            <div style="margin-bottom:10px; display: flex; align-items: flex-start;"><span style="font-size:1rem; margin-right:8px; width:25px; margin-top:8px;">東:</span><span id="river-0" style="display: flex; flex-wrap: wrap; flex:1;"></span></div>
+            <div style="margin-bottom:10px; display: flex; align-items: flex-start;"><span style="font-size:1rem; margin-right:8px; width:25px; margin-top:8px;">南:</span><span id="river-1" style="display: flex; flex-wrap: wrap; flex:1;"></span></div>
+            <div style="margin-bottom:10px; display: flex; align-items: flex-start;"><span style="font-size:1rem; margin-right:8px; width:25px; margin-top:8px;">西:</span><span id="river-2" style="display: flex; flex-wrap: wrap; flex:1;"></span></div>
+            <div style="margin-bottom:10px; display: flex; align-items: flex-start;"><span style="font-size:1rem; margin-right:8px; width:25px; margin-top:8px;">北:</span><span id="river-3" style="display: flex; flex-wrap: wrap; flex:1;"></span></div>
         </div>
     </div>
 </div>
@@ -231,6 +289,7 @@
         state.mySeat = idx;
         document.getElementById('my-seat-label').innerText = ['東','南','西','北'][idx];
         document.getElementById('start-overlay').style.display = 'none';
+        updateUI();
     }
 
     function handleTileClick(id) {
@@ -251,6 +310,8 @@
         }
 
         if (state.mode === 'haipai') {
+            const maxHandSize = (state.mySeat === 0) ? 14 : 13;
+            if (state.myHand.length >= maxHandSize) return;
             if (state.counts[id] <= 0) return;
             state.counts[id]--;
             state.myHand.push(id);
@@ -309,10 +370,90 @@
 
     function finishNaki() {
         if (state.nakiBuffer.length < 2) return;
-        state.rivers[state.nakiPlayer].push(...state.nakiBuffer.map(i => i.id));
-        state.history.push({mode:'naki', data:[...state.nakiBuffer], turn:state.nakiPlayer});
-        state.turn = state.nakiPlayer;
-        state.isNakiMode = false; document.getElementById('naki-overlay').style.display = 'none';
+        
+        // 直前の捨て牌（鳴かれた牌）を探す
+        let lastDiscardIdx = -1;
+        for (let i = state.history.length - 1; i >= 0; i--) {
+            if (state.history[i].mode === 'discard' || state.history[i].mode === 'discard_mine') {
+                lastDiscardIdx = i;
+                break;
+            }
+        }
+
+        let calledTile = null;
+        let fromWho = null;
+        let riverIndex = -1;
+
+        if (lastDiscardIdx !== -1) {
+            const lastDiscard = state.history[lastDiscardIdx];
+            calledTile = lastDiscard.tile;
+            fromWho = lastDiscard.turn;
+            riverIndex = state.rivers[fromWho].length - 1;
+        }
+
+        // 副露データの作成と初期化
+        if (!state.furos) state.furos = [[],[],[],[]];
+        if (!state.calledRiverIndices) state.calledRiverIndices = [];
+
+        const furoTiles = state.nakiBuffer.map(i => i.id);
+        if (calledTile) furoTiles.push(calledTile);
+        furoTiles.sort(sortTiles); // 番号順にソート
+
+        const furoData = {
+            tiles: furoTiles,
+            calledTile: calledTile,
+            fromWho: fromWho,
+            riverIndex: riverIndex
+        };
+
+        // 鳴いた人の副露エリアにセット
+        state.furos[state.nakiPlayer].push(furoData);
+
+        // 鳴かれた人の捨て牌を半透明にするフラグを記録
+        if (fromWho !== null) {
+            state.calledRiverIndices.push({ player: fromWho, index: riverIndex });
+        }
+
+        // 履歴に追加（新しい鳴きシステム用）
+        state.history.push({
+            mode: 'naki_advanced',
+            player: state.nakiPlayer,
+            furo: furoData,
+            nakiBuffer: [...state.nakiBuffer],
+            prevTurn: state.turn
+        });
+
+        state.turn = state.nakiPlayer; // 鳴いた人の番へ
+        state.isNakiMode = false; 
+        document.getElementById('naki-overlay').style.display = 'none';
+        updateUI();
+    }
+
+    function undo() {
+        if (state.history.length === 0) return;
+        const last = state.history.pop();
+        
+        if (last.mode === 'haipai' || last.mode === 'draw') { 
+            state.counts[last.tile]++; state.myHand.splice(state.myHand.lastIndexOf(last.tile), 1); 
+        } else if (last.mode === 'discard_mine') {
+            state.myHand.push(last.tile); state.rivers[last.turn].pop(); state.turn = last.turn;
+        } else if (last.mode === 'discard') { 
+            state.counts[last.tile]++; state.rivers[last.turn].pop(); state.turn = last.turn; 
+        } else if (last.mode === 'naki') {
+            // 旧バージョンの互換性維持
+            last.data.forEach(item => { if(item.fromHand) state.myHand.push(item.id); else state.counts[item.id]++; });
+            last.data.forEach(() => state.rivers[last.turn].pop());
+            state.turn = last.turn;
+        } else if (last.mode === 'naki_advanced') {
+            // 新しい鳴きシステムのUndo
+            last.nakiBuffer.forEach(item => { if(item.fromHand) state.myHand.push(item.id); else state.counts[item.id]++; });
+            state.furos[last.player].pop();
+            if (last.furo.fromWho !== null) state.calledRiverIndices.pop();
+            state.turn = last.prevTurn;
+        } else if (last.mode === 'tenpai') {
+            state.tenpai[last.player] = last.prevVal;
+            state.tenpaiAt[last.player] = last.prevAt;
+        }
         updateUI();
     }
 
@@ -338,27 +479,17 @@
         const p = state.turn;
         const prevVal = state.tenpai[p];
         const prevAt = state.tenpaiAt[p];
-        
         state.tenpai[p] = !prevVal;
         state.tenpaiAt[p] = state.tenpai[p] ? state.history.length : null;
-        
-        state.history.push({
-            mode: 'tenpai', 
-            player: p, 
-            val: state.tenpai[p], 
-            prevVal: prevVal, 
-            prevAt: prevAt
-        });
+        state.history.push({mode: 'tenpai', player: p, val: state.tenpai[p], prevVal: prevVal, prevAt: prevAt});
         updateUI();
     }
 
     function undo() {
         if (state.history.length === 0) return;
         const last = state.history.pop();
-        if (last.mode === 'haipai') { 
+        if (last.mode === 'haipai' || last.mode === 'draw') { 
             state.counts[last.tile]++; state.myHand.splice(state.myHand.lastIndexOf(last.tile), 1); 
-        } else if (last.mode === 'draw') {
-            state.counts[last.tile]++; state.myHand.splice(state.myHand.lastIndexOf(last.tile), 1);
         } else if (last.mode === 'discard_mine') {
             state.myHand.push(last.tile); state.rivers[last.turn].pop(); state.turn = last.turn;
         } else if (last.mode === 'discard') { 
@@ -382,11 +513,8 @@
             document.getElementById(`count-${id}`).innerText = state.counts[id];
             const tileEl = document.getElementById(`tile-${id}`);
             if (tileEl) {
-                if (isMyDiscardPhase) {
-                    if (!state.myHand.includes(id)) tileEl.classList.add('disabled');
-                } else {
-                    if (state.counts[id] === 0 && !state.myHand.includes(id)) tileEl.classList.add('disabled');
-                }
+                if (isMyDiscardPhase) { if (!state.myHand.includes(id)) tileEl.classList.add('disabled'); }
+                else { if (state.counts[id] === 0 && !state.myHand.includes(id)) tileEl.classList.add('disabled'); }
             }
         }
 
@@ -405,16 +533,75 @@
                 tb.classList.toggle('active', state.turn === i && state.mode === 'discard');
                 tb.classList.toggle('tenpai', state.tenpai[i]);
                 
-                let text = names[i];
+                let text = (i === state.mySeat) ? names[i] + '(自分)' : names[i];
                 if (state.mode === 'discard' && state.turn === i && i === state.mySeat) {
                     text += (state.myHand.length % 3 === 1 ? ' (ツモ)' : ' (打牌)');
                 }
-                if (state.tenpai[i]) {
-                    text += ' 🔥';
-                }
+                if (state.tenpai[i]) text += ' 🔥';
                 tb.innerText = text;
             }
-            document.getElementById(`river-${i}`).innerText = state.rivers[i].map(getIcon).join('');
+            
+            const riverDiv = document.getElementById(`river-${i}`);
+            if (riverDiv) {
+                // 通常の捨て牌の描画
+                let riverHtml = state.rivers[i].map((id, rIdx) => {
+                    const suitClass = getSuitClass(id);
+                    // 鳴かれた牌かどうかチェックしてクラスを付与
+                    const isCalled = state.calledRiverIndices && state.calledRiverIndices.some(c => c.player === i && c.index === rIdx);
+                    const opacityClass = isCalled ? 'called-tile' : '';
+                    return `<span class="tile-ui river-tile ${suitClass} ${opacityClass}" style="font-size:1.8rem;">${getIcon(id)}</span>`;
+                }).join('');
+
+                // 副露（鳴きエリア）の描画
+                if (state.furos && state.furos[i]) {
+                    const furosHtml = state.furos[i].map(furo => {
+                        let diff = 0;
+                        if (furo.fromWho !== null) {
+                            diff = (furo.fromWho - i + 4) % 4; // 1:下家, 2:対面, 3:上家
+                        }
+                        
+                        let html = '<span style="display:inline-flex; align-items:center; margin-left:15px; padding:2px 4px; background:rgba(0,0,0,0.3); border-radius:6px; border-bottom: 2px solid #4a5568;">';
+                        
+                        let renderTiles = [...furo.tiles];
+                        let cIdx = renderTiles.indexOf(furo.calledTile);
+                        if (cIdx !== -1) renderTiles.splice(cIdx, 1);
+                        else renderTiles.pop(); // 万一のセーフガード
+
+                        const displayTiles = [];
+                        if (diff === 1) { // 下家から鳴いた -> 左端を横向き
+                            displayTiles.push({ id: furo.calledTile, rotated: true });
+                            displayTiles.push({ id: renderTiles[0], rotated: false });
+                            displayTiles.push({ id: renderTiles[1], rotated: false });
+                        } else if (diff === 2) { // 対面から鳴いた -> 真ん中を横向き
+                            displayTiles.push({ id: renderTiles[0], rotated: false });
+                            displayTiles.push({ id: furo.calledTile, rotated: true });
+                            displayTiles.push({ id: renderTiles[1], rotated: false });
+                        } else if (diff === 3) { // 上家から鳴いた -> 右端を横向き
+                            displayTiles.push({ id: renderTiles[0], rotated: false });
+                            displayTiles.push({ id: renderTiles[1], rotated: false });
+                            displayTiles.push({ id: furo.calledTile, rotated: true });
+                        } else {
+                            displayTiles.push({ id: furo.tiles[0], rotated: false });
+                            displayTiles.push({ id: furo.tiles[1], rotated: false });
+                            displayTiles.push({ id: furo.tiles[2], rotated: false });
+                        }
+
+                        displayTiles.forEach(t => {
+                            if(!t.id) return;
+                            const suitClass = getSuitClass(t.id);
+                            if (t.rotated) {
+                                html += `<span class="rotated-wrapper"><span class="tile-ui river-tile ${suitClass} rotated-tile" style="font-size:1.8rem; border-color:transparent;">${getIcon(t.id)}</span></span>`;
+                            } else {
+                                html += `<span class="tile-ui river-tile ${suitClass}" style="font-size:1.8rem;">${getIcon(t.id)}</span>`;
+                            }
+                        });
+                        html += '</span>';
+                        return html;
+                    }).join('');
+                    riverHtml += furosHtml;
+                }
+                riverDiv.innerHTML = riverHtml;
+            }
         }
 
         const tenpaiBtn = document.getElementById('tenpai-btn');
@@ -425,15 +612,13 @@
             tenpaiBtn.style.borderColor = isCurTenpai ? '#2d3748' : '#b7791f';
         }
 
-        analyzeMachi();
-        calculateAI();
+        analyzeMachi(); calculateAI();
     }
 
     function analyzeMachi() {
         const rSum = document.getElementById('ryanmen-summary');
         const gSum = document.getElementById('gukei-summary');
         rSum.innerHTML = ''; gSum.innerHTML = '';
-        
         ['m','p','s'].forEach(suit => {
             const sName = {m:'man', p:'pin', s:'sou'}[suit];
             for (let i = 1; i <= 8; i++) {
@@ -446,9 +631,7 @@
             }
             for (let i = 1; i <= 7; i++) {
                 const p1 = i+suit, p3 = (i+2)+suit;
-                if (state.counts[p1] === 0 || state.counts[p3] === 0) {
-                    markMachi((i+1)+suit, true, sName, gSum);
-                }
+                if (state.counts[p1] === 0 || state.counts[p3] === 0) markMachi((i+1)+suit, true, sName, gSum);
             }
         });
     }
@@ -457,7 +640,6 @@
         const cls = isGukei ? 'is-gukei' : 'is-ryan';
         const tileEl = document.getElementById(`tile-${id}`);
         if (tileEl) tileEl.classList.add(cls);
-        
         if (!targetEl.querySelector(`[data-id="${id}"]`)) {
             targetEl.innerHTML += `<div class="tile-ui visual-tile ${sName} ${cls}" data-id="${id}">${getIcon(id)}</div>`;
         }
@@ -469,9 +651,7 @@
         if (tAt !== null) {
             for (let i = tAt; i < state.history.length; i++) {
                 const h = state.history[i];
-                if ((h.mode === 'discard' || h.mode === 'discard_mine') && h.tile === tileId) {
-                    return true;
-                }
+                if ((h.mode === 'discard' || h.mode === 'discard_mine') && h.tile === tileId) return true;
             }
         }
         return false;
@@ -482,123 +662,120 @@
             document.querySelectorAll('.danger-score').forEach(el => el.style.display = 'none');
             return;
         }
-
-        const enemyRivers = state.rivers.filter((_, idx) => idx !== state.mySeat).flat();
         const tenpaiEnemies = [];
-        for (let i = 0; i < 4; i++) {
-            if (i !== state.mySeat && state.tenpai[i]) {
-                tenpaiEnemies.push(i);
-            }
-        }
-
+        for (let i = 0; i < 4; i++) if (i !== state.mySeat && state.tenpai[i]) tenpaiEnemies.push(i);
+        
         Object.keys(state.counts).forEach(id => {
-            let score = 0;
-            const remain = state.counts[id];
-            let isAllGenbutsu = false;
-
-            if (remain === 0 || !id[1]) {
+            let score = 0; const remain = state.counts[id]; let isAllGenbutsu = false;
+            if (remain === 0 || !id[1]) { // 字牌や残り0枚
                 if (tenpaiEnemies.length > 0 && remain > 0) {
-                    let genbutsuCount = 0;
-                    tenpaiEnemies.forEach(enemyIdx => {
-                        if (isGenbutsu(id, enemyIdx)) genbutsuCount++;
-                    });
-                    if (genbutsuCount === tenpaiEnemies.length) {
-                        isAllGenbutsu = true;
-                    }
+                    let genCount = 0; tenpaiEnemies.forEach(e => { if(isGenbutsu(id, e)) genCount++; });
+                    if (genCount === tenpaiEnemies.length) isAllGenbutsu = true;
+                    // 字牌の危険度（生牌は危険度高め）
+                    if (!isAllGenbutsu && remain > 0) score = (remain === 4) ? 40 : (remain === 3 ? 20 : 10);
                 }
-                setDangerUI(id, 0, isAllGenbutsu);
+                setDangerUI(id, score, isAllGenbutsu); 
                 return;
             }
-
+            
             if (tenpaiEnemies.length > 0) {
-                let maxEnemyDanger = 0;
-                let genbutsuCount = 0;
-                
-                tenpaiEnemies.forEach(enemyIdx => {
-                    if (isGenbutsu(id, enemyIdx)) {
-                        genbutsuCount++;
-                        return; 
-                    }
-                    const enemyDanger = getSujiDanger(id, remain, enemyIdx);
-                    if (enemyDanger > maxEnemyDanger) {
-                        maxEnemyDanger = enemyDanger;
-                    }
+                let maxDanger = 0; let genCount = 0;
+                tenpaiEnemies.forEach(e => {
+                    if (isGenbutsu(id, e)) { genCount++; return; }
+                    const d = getAdvancedDanger(id, remain, e);
+                    if (d > maxDanger) maxDanger = d;
                 });
-                
-                score = maxEnemyDanger;
-                if (genbutsuCount === tenpaiEnemies.length) {
-                    isAllGenbutsu = true;
-                }
-            } else {
-                score = getSujiDanger(id, remain, null);
+                score = maxDanger; if (genCount === tenpaiEnemies.length) isAllGenbutsu = true;
+            } else { 
+                score = getAdvancedDanger(id, remain, null); 
             }
-
-            const finalScore = Math.max(0, Math.min(99, score));
-            setDangerUI(id, finalScore, isAllGenbutsu);
+            setDangerUI(id, Math.max(0, Math.min(99, score)), isAllGenbutsu);
         });
     }
 
-    function getSujiDanger(id, remain, targetPlayer) {
-        const num = parseInt(id[0]);
-        const suit = id[1];
-        let patterns = [];
+    // 土田理論をベースにした拡張危険度算出
+    function getAdvancedDanger(id, remain, targetPlayer) {
+        const num = parseInt(id[0]); 
+        const suit = id[1]; 
+        let baseDanger = getSujiDanger(id, remain, targetPlayer);
 
-        if (num === 1) {
-            patterns.push({ suji: 4, t1: 2, t2: 3, weight: 35 });
-        } else if (num === 2) {
-            patterns.push({ suji: 5, t1: 3, t2: 4, weight: 40 });
-        } else if (num === 3) {
-            patterns.push({ suji: 6, t1: 4, t2: 5, weight: 45 });
-        } else if (num === 4) {
-            patterns.push({ suji: 1, t1: 2, t2: 3, weight: 40 });
-            patterns.push({ suji: 7, t1: 5, t2: 6, weight: 40 });
-        } else if (num === 5) {
-            patterns.push({ suji: 2, t1: 3, t2: 4, weight: 45 });
-            patterns.push({ suji: 8, t1: 6, t2: 7, weight: 45 });
-        } else if (num === 6) {
-            patterns.push({ suji: 3, t1: 4, t2: 5, weight: 40 });
-            patterns.push({ suji: 9, t1: 7, t2: 8, weight: 40 });
-        } else if (num === 7) {
-            patterns.push({ suji: 4, t1: 5, t2: 6, weight: 45 });
-        } else if (num === 8) {
-            patterns.push({ suji: 5, t1: 6, t2: 7, weight: 40 });
-        } else if (num === 9) {
-            patterns.push({ suji: 6, t1: 7, t2: 8, weight: 35 });
-        }
+        if (targetPlayer === null) return baseDanger;
 
-        let totalWeight = 0;
-        let activeCount = 0;
-        const enemyRivers = state.rivers.filter((_, idx) => idx !== state.mySeat).flat();
+        const river = state.rivers[targetPlayer];
+        const earlyDiscards = river.slice(0, 6); // 序盤の捨て牌
+        const isTenpai = state.tenpai[targetPlayer];
+        const sengenHai = isTenpai && river.length > 0 ? river[river.length - 1] : null;
 
-        patterns.forEach(p => {
-            const sujiId = p.suji + suit;
-            const t1Id = p.t1 + suit;
-            const t2Id = p.t2 + suit;
-
-            let isSujiPassed = false;
-            if (targetPlayer !== null) {
-                isSujiPassed = isGenbutsu(sujiId, targetPlayer);
+        // 【セオリー1】5の早切り（目立つ5切り / 5切りリーチ）
+        // 5が切られている場合、そのスジ（1-4, 6-9）やまたがり（3-6, 4-7）の危険度が変動
+        if (river.includes('5' + suit)) {
+            const fiveIndex = river.indexOf('5' + suit);
+            // 序盤の5切りはスジ掛けの可能性
+            if (fiveIndex < 6) {
+                if (num === 1 || num === 9) baseDanger += 15;
+                if (num === 4 || num === 6) baseDanger += 20;
             } else {
-                isSujiPassed = enemyRivers.includes(sujiId);
+                // 中盤以降・リーチ直前の5切りはモロヒッカケやまたがりを警戒
+                if (num === 2 || num === 8 || num === 3 || num === 7) baseDanger += 10;
             }
-
-            const isT1Zero = state.counts[t1Id] === 0;
-            const isT2Zero = state.counts[t2Id] === 0;
-
-            if (!isSujiPassed && !isT1Zero && !isT2Zero) {
-                totalWeight += p.weight;
-                activeCount++;
-            }
-        });
-
-        if (activeCount > 0) {
-            let ratio = 1.0;
-            if (remain === 3) ratio = 0.8;
-            else if (remain === 2) ratio = 0.55;
-            else if (remain === 1) ratio = 0.25;
-
-            return Math.round(totalWeight * ratio);
         }
+
+        // 【セオリー2】尖張牌（3・7）の早出
+        // 序盤に3が切られているなら1・2は安全度が増すが、逆に4や5へのくっつき警戒
+        if (earlyDiscards.includes('3' + suit)) {
+            if (num === 1 || num === 2) baseDanger = Math.max(0, baseDanger - 15);
+            if (num === 4 || num === 5) baseDanger += 10;
+        }
+        if (earlyDiscards.includes('7' + suit)) {
+            if (num === 8 || num === 9) baseDanger = Math.max(0, baseDanger - 15);
+            if (num === 5 || num === 6) baseDanger += 10;
+        }
+
+        // 【セオリー3】宣言牌（直前に切られた牌）の周辺・スジ
+        if (sengenHai && sengenHai[1] === suit) {
+            const sengenNum = parseInt(sengenHai[0]);
+            // 宣言牌のそば（またがり）
+            if (Math.abs(sengenNum - num) === 1 || Math.abs(sengenNum - num) === 2) {
+                baseDanger += 15;
+            }
+            // 宣言牌のモロヒッカケ（宣言牌が4・5・6の場合、スジが危険）
+            if (sengenNum === 4 && num === 7) baseDanger += 25;
+            if (sengenNum === 6 && num === 3) baseDanger += 25;
+            if (sengenNum === 5 && (num === 2 || num === 8)) baseDanger += 20;
+        }
+
+        // 【セオリー4】序盤の1・9牌や字牌のトイツ落としからの進行速度
+        // ヤオチュー牌の連続切りは手が早い（危険度が全体的に底上げされる）
+        let yaochuCount = 0;
+        earlyDiscards.forEach(t => { if(!t[1] || t[0]==='1' || t[0]==='9') yaochuCount++; });
+        if (yaochuCount >= 4) {
+            // 手が整っている可能性が高く、無スジの中張牌の危険度上昇
+            if (num >= 3 && num <= 7) baseDanger += 10;
+        }
+
+        return Math.round(baseDanger);
+    }
+
+    // 既存のスジ危険度計算（ベースとして利用）
+    function getSujiDanger(id, remain, targetPlayer) {
+        const num = parseInt(id[0]); const suit = id[1]; let patterns = [];
+        if (num === 1) patterns.push({ suji: 4, t1: 2, t2: 3, weight: 35 });
+        else if (num === 2) patterns.push({ suji: 5, t1: 3, t2: 4, weight: 40 });
+        else if (num === 3) patterns.push({ suji: 6, t1: 4, t2: 5, weight: 45 });
+        else if (num === 4) { patterns.push({ suji: 1, t1: 2, t2: 3, weight: 40 }); patterns.push({ suji: 7, t1: 5, t2: 6, weight: 40 }); }
+        else if (num === 5) { patterns.push({ suji: 2, t1: 3, t2: 4, weight: 45 }); patterns.push({ suji: 8, t1: 6, t2: 7, weight: 45 }); }
+        else if (num === 6) { patterns.push({ suji: 3, t1: 4, t2: 5, weight: 40 }); patterns.push({ suji: 9, t1: 7, t2: 8, weight: 40 }); }
+        else if (num === 7) patterns.push({ suji: 4, t1: 5, t2: 6, weight: 45 });
+        else if (num === 8) patterns.push({ suji: 5, t1: 6, t2: 7, weight: 40 });
+        else if (num === 9) patterns.push({ suji: 6, t1: 7, t2: 8, weight: 35 });
+
+        let totalWeight = 0; let activeCount = 0;
+        const enemyRivers = state.rivers.filter((_, idx) => idx !== state.mySeat).flat();
+        patterns.forEach(p => {
+            const isSujiPassed = targetPlayer !== null ? isGenbutsu(p.suji + suit, targetPlayer) : enemyRivers.includes(p.suji + suit);
+            if (!isSujiPassed && state.counts[p.t1+suit] !== 0 && state.counts[p.t2+suit] !== 0) { totalWeight += p.weight; activeCount++; }
+        });
+        if (activeCount > 0) return Math.round(totalWeight * (remain === 3 ? 0.8 : remain === 2 ? 0.55 : 0.25));
         return 0;
     }
 
@@ -606,45 +783,27 @@
         const el = document.getElementById(`danger-${id}`);
         if (el) {
             el.style.display = 'block';
-            
-            if (isAllGenbutsu) {
-                el.innerText = '現';
-                el.style.background = '#0984e3';
-                el.style.borderColor = '#74b9ff';
-            } else {
-                el.innerText = score;
-                el.style.borderColor = 'white';
-                if (score === 0) {
-                    el.style.background = '#718096';
-                } else if (score > 65) {
-                    el.style.background = '#ff4757';
-                } else if (score > 35) {
-                    el.style.background = '#ffa502';
-                } else {
-                    el.style.background = '#2ed573';
-                }
+            if (isAllGenbutsu) { el.innerText = '現'; el.style.background = '#0984e3'; el.style.borderColor = '#74b9ff'; }
+            else {
+                el.innerText = score; el.style.borderColor = 'white';
+                if (score === 0) el.style.background = '#718096';
+                else if (score > 65) el.style.background = '#ff4757';
+                else if (score > 35) el.style.background = '#ffa502';
+                else el.style.background = '#2ed573';
             }
         }
     }
 
-    function getSuitClass(id) {
-        if (!id[1]) return 'honors';
-        return {m:'man', p:'pin', s:'sou'}[id[1]];
-    }
-
+    function getSuitClass(id) { return id[1] ? {m:'man', p:'pin', s:'sou'}[id[1]] : 'honors'; }
     function getIcon(id) {
-        const s = id[1];
-        if (!s) return tileIcons.honors[honorNames.indexOf(id)];
+        const s = id[1]; if (!s) return tileIcons.honors[honorNames.indexOf(id)];
         return tileIcons[{m:'man', p:'pin', s:'sou'}[s]][parseInt(id[0])-1];
     }
-
     function sortTiles(a, b) {
-        const order = {m:0, p:1, s:2, h:3};
-        const getS = x => x[1] || 'h';
+        const order = {m:0, p:1, s:2, h:3}; const getS = x => x[1] || 'h';
         const getV = x => parseInt(x[0]) || (honorNames.indexOf(x)+10);
         return order[getS(a)] !== order[getS(b)] ? order[getS(a)] - order[getS(b)] : getV(a) - getV(b);
     }
-
     init();
 </script>
 </body>
